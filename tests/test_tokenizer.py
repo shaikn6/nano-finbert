@@ -166,11 +166,12 @@ class TestDecode:
     )
     def test_encode_decode_roundtrip_recovers_characters(self, trained_tokenizer, text):
         """BPE is lossless over characters: the merged sub-words decode back to the
-        original (lowercased) character stream. The tokenizer joins sub-words with
-        spaces on decode, so compare with whitespace removed."""
+        original character stream, ignoring case (seed terms such as "Apple" decode in
+        their seed casing). The tokenizer joins sub-words with spaces on decode, so
+        compare with whitespace removed."""
         ids = trained_tokenizer.encode(text, padding=False)["input_ids"]
         decoded = trained_tokenizer.decode(ids)
-        assert decoded.replace(" ", "") == text.lower().replace(" ", "")
+        assert decoded.lower().replace(" ", "") == text.lower().replace(" ", "")
 
 
 class TestPersistence:
