@@ -230,6 +230,7 @@ class FinancialTokenizer:
 
         # BPE merge rules: pairs to merge and their resulting token
         self.merges: dict[tuple[str, str], str] = {}
+        self._rank_cache: tuple[dict, int, dict[tuple[str, str], int]] | None = None
 
         self._trained = False
 
@@ -346,6 +347,18 @@ class FinancialTokenizer:
     # Encoding / Decoding
     # ------------------------------------------------------------------
 
+    def _merge_ranks(self) -> dict[tuple[str, str], int]:
+        """Rank of each merge pair (its insertion order); rebuilt when merges change."""
+        cached = self._rank_cache
+        if cached is None or cached[0] is not self.merges or cached[1] != len(self.merges):
+            cached = (
+                self.merges,
+                len(self.merges),
+                {pair: r for r, pair in enumerate(self.merges)},
+            )
+            self._rank_cache = cached
+        return cached[2]
+
     def _tokenize_word(self, word: str) -> list[str]:
         """Apply BPE merges to a single word and return sub-word tokens."""
         if not word:
@@ -361,23 +374,24 @@ class FinancialTokenizer:
         # Start as characters + end marker
         symbols = list(word) + ["</w>"]
 
-        # Apply merges greedily (longest match first via merge order)
-        changed = True
-        while changed and len(symbols) > 1:
-            changed = False
+        # Standard BPE: repeatedly merge the adjacent pair learned earliest
+        # (lowest rank), not whichever pair happens to come first in the word.
+        ranks = self._merge_ranks()
+        while len(symbols) > 1:
+            candidates = [p for p in zip(symbols, symbols[1:]) if p in ranks]
+            if not candidates:
+                break
+            pair = min(candidates, key=ranks.__getitem__)
+            merged = self.merges[pair]
+            new_symbols: list[str] = []
             i = 0
-            new_symbols = []
-            while i < len(symbols) - 1:
-                pair = (symbols[i], symbols[i + 1])
-                if pair in self.merges:
-                    new_symbols.append(self.merges[pair])
+            while i < len(symbols):
+                if i < len(symbols) - 1 and (symbols[i], symbols[i + 1]) == pair:
+                    new_symbols.append(merged)
                     i += 2
-                    changed = True
                 else:
                     new_symbols.append(symbols[i])
                     i += 1
-            if i < len(symbols):
-                new_symbols.append(symbols[i])
             symbols = new_symbols
 
         return symbols
