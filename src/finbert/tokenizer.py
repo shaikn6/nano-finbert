@@ -188,6 +188,11 @@ FINANCIAL_SEED_VOCAB: list[str] = [
 ]
 
 
+# encode() lowercases text, so seed terms stored in their natural case ("$AAPL",
+# "Fed") are looked up through their lowercase form.
+_SEED_BY_LOWER: dict[str, str] = {term.lower(): term for term in FINANCIAL_SEED_VOCAB}
+
+
 class FinancialTokenizer:
     """
     A BPE tokenizer pre-seeded with financial vocabulary.
@@ -347,6 +352,9 @@ class FinancialTokenizer:
             return []
 
         # Check if whole word is in vocabulary (handles seed vocab and common words)
+        seed = _SEED_BY_LOWER.get(word)
+        if seed is not None and seed in self.token_to_id:
+            return [seed]
         if word in self.token_to_id:
             return [word]
 
