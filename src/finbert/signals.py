@@ -489,13 +489,20 @@ def _extract_entities(text: str) -> list[str]:
     return found
 
 
+# Whole-word match (optional plural) so short keywords such as "ai" do not
+# fire inside unrelated words ("said"). One alternation per sector.
+_SECTOR_PATTERNS: dict[str, re.Pattern[str]] = {
+    sector: re.compile(rf"\b(?:{'|'.join(map(re.escape, keywords))})(?:e?s)?\b")
+    for sector, keywords in SECTOR_KEYWORDS.items()
+}
+
+
 def _detect_sectors(text: str) -> list[str]:
     """Detect which financial sectors are referenced in the text."""
     text_lower = text.lower()
-    detected: list[str] = []
-    for sector, keywords in SECTOR_KEYWORDS.items():
-        if any(kw in text_lower for kw in keywords):
-            detected.append(sector)
+    detected = [
+        sector for sector, pattern in _SECTOR_PATTERNS.items() if pattern.search(text_lower)
+    ]
     return detected or ["general"]
 
 
